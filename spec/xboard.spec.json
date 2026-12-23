@@ -1,0 +1,339 @@
+{
+  "$schema": "./device-spec.schema.json",
+  "spec_version": "1.0.0",
+  "doc": "Common, language-neutral description of the E-MU Xboard 25/49/61 MIDI/SysEx protocol. Derived from the behaviour of E-MU's original 'Xboard Control' 1.0.1f10 editor (Mac, 2006) and checked against the Owner's Manual. This file is the single source of truth: codegen/generate.py turns it into the Python and JavaScript protocol libraries and docs/PROTOCOL.md.",
+
+  "device": {
+    "id": "emu_xboard",
+    "name": "E-MU Xboard",
+    "vendor": "E-MU Systems (Creative Professional)",
+    "port_name_hints": ["Xboard", "E-MU Xboard", "XBOARD"],
+    "models": [
+      {"id": "xboard25", "name": "Xboard 25", "member_code": 0, "keys": 25, "lowest_note": 48},
+      {"id": "xboard49", "name": "Xboard 49", "member_code": 1, "keys": 49, "lowest_note": 36},
+      {"id": "xboard61", "name": "Xboard 61", "member_code": 2, "keys": 61, "lowest_note": 36}
+    ],
+    "identity": {
+      "doc": "Standard MIDI Universal Non-Real-Time Identity Request/Reply. The editor broadcasts to device 0x7F on every MIDI in/out port pair and accepts the first valid reply (1000 ms timeout).",
+      "request": [240, 126, 127, 6, 1, 247],
+      "reply_layout": [
+        {"name": "sox", "offset": 0, "value": 240},
+        {"name": "universal_non_realtime", "offset": 1, "value": 126},
+        {"name": "device_id", "offset": 2},
+        {"name": "general_information", "offset": 3, "value": 6},
+        {"name": "identity_reply", "offset": 4, "value": 2},
+        {"name": "manufacturer", "offset": 5, "value": 24},
+        {"name": "family_lsb", "offset": 6, "value": 2},
+        {"name": "family_msb", "offset": 7, "value": 64},
+        {"name": "member_lsb", "offset": 8, "doc": "0 = Xboard 25, 1 = Xboard 49, 2 = Xboard 61"},
+        {"name": "member_msb", "offset": 9, "value": 0},
+        {"name": "firmware", "offset": 10, "length": 4, "doc": "Software revision, shown as 'Firmware version' in the About box"}
+      ],
+      "min_length": 15
+    }
+  },
+
+  "sysex": {
+    "doc": "All Xboard-specific messages share a 7-byte header. byte[6] is always 0 on transmit; the device/editor reject a message whose byte[6] is not 0 (status 5).",
+    "manufacturer_id": 24,
+    "product_id": 66,
+    "accepted_product_ids": [66, 85],
+    "broadcast_device_id": 127,
+    "header": [
+      {"name": "sox", "offset": 0, "value": 240},
+      {"name": "manufacturer", "offset": 1, "value": 24, "doc": "E-MU Systems"},
+      {"name": "product", "offset": 2, "value": 66, "doc": "0x42 = Xboard. Receivers also accept 0x55."},
+      {"name": "reserved0", "offset": 3, "value": 0},
+      {"name": "device_id", "offset": 4, "doc": "Device ID from the identity reply; 0x7F = any device (used in files)."},
+      {"name": "command", "offset": 5},
+      {"name": "reserved1", "offset": 6, "value": 0}
+    ],
+    "reply_timeout_ms": 1000,
+    "default_retries": 0,
+    "evaluation_status": {
+      "doc": "Result codes of the original editor's message check (by all appearances shared with the firmware).",
+      "values": {
+        "1": "bad_header (manufacturer/product mismatch)",
+        "2": "device_id_mismatch",
+        "3": "ok",
+        "4": "unknown_command",
+        "5": "reserved_byte_not_zero",
+        "6": "location_out_of_range (> 16)",
+        "7": "image_failed_validation",
+        "8": "nak_reason_out_of_range"
+      }
+    },
+    "nak_reasons": {
+      "doc": "A NAK carries one reason byte. The editor only accepts 1..5. The firmware is believed to send its evaluation status here (inferred; unverified on hardware).",
+      "values": {"1": "bad_header", "2": "device_id_mismatch", "3": "unspecified", "4": "unknown_command", "5": "reserved_byte_not_zero"}
+    },
+    "locations": {
+      "doc": "Patch/zones location byte. 0 addresses the live edit buffer ('active patch'); 1..16 address the stored patches.",
+      "active": 0,
+      "first_stored": 1,
+      "last_stored": 16
+    },
+    "messages": [
+      {
+        "name": "ack", "command": 0, "direction": "both", "length": 8,
+        "doc": "Positive acknowledgement of a transfer.",
+        "fields": []
+      },
+      {
+        "name": "nak", "command": 1, "direction": "both", "length": 9,
+        "doc": "Negative acknowledgement.",
+        "fields": [{"name": "reason", "offset": 7, "min": 1, "max": 5, "enum": "nak_reason"}]
+      },
+      {
+        "name": "patch_request", "command": 16, "direction": "to_device", "length": 9, "reply": "patch_transfer",
+        "doc": "Ask for the 352-byte patch image at a location (0 = active edit buffer).",
+        "fields": [{"name": "location", "offset": 7, "min": 0, "max": 16}]
+      },
+      {
+        "name": "patch_transfer", "command": 17, "direction": "both", "length": 361, "reply": "ack",
+        "doc": "Patch image at a location. Sent by the device in answer to patch_request; sent by the editor to write a location (location 0 = live edit, takes effect immediately).",
+        "fields": [{"name": "location", "offset": 7, "min": 0, "max": 16}, {"name": "image", "offset": 8, "image": "patch"}]
+      },
+      {
+        "name": "bank_settings_request", "command": 18, "direction": "to_device", "length": 8, "reply": "bank_settings_transfer",
+        "doc": "Ask for the 17-byte bank settings image (bank name + current patch number).",
+        "fields": []
+      },
+      {
+        "name": "bank_settings_transfer", "command": 19, "direction": "both", "length": 25, "reply": "ack",
+        "doc": "Bank settings image. Writing it renames the bank and/or selects the current patch.",
+        "fields": [{"name": "image", "offset": 7, "image": "bank"}]
+      },
+      {
+        "name": "zones_request", "command": 20, "direction": "to_device", "length": 9, "reply": "zones_transfer",
+        "doc": "Ask for the 64-byte keyboard-zones image of a location (0 = active).",
+        "fields": [{"name": "location", "offset": 7, "min": 0, "max": 16}]
+      },
+      {
+        "name": "zones_transfer", "command": 21, "direction": "both", "length": 73, "reply": "ack",
+        "doc": "Keyboard-zones image of a location.",
+        "fields": [{"name": "location", "offset": 7, "min": 0, "max": 16}, {"name": "image", "offset": 8, "image": "zones"}]
+      }
+    ]
+  },
+
+  "enums": {
+    "nak_reason": {"1": "bad_header", "2": "device_id_mismatch", "3": "unspecified", "4": "unknown_command", "5": "reserved_byte_not_zero"},
+    "controller_mode": {
+      "doc": "Stored 'mode' byte of a controller record. Values are MIDI status nibbles. The editor exposes CC, NRPN and 3D MIDI for knobs, and PB/CC for the pitch wheel.",
+      "8": "3d_midi",
+      "9": "mode_9",
+      "10": "nrpn",
+      "11": "cc",
+      "12": "mode_12",
+      "13": "channel_pressure",
+      "14": "pitch_bend",
+      "15": "mode_15"
+    },
+    "controller_mode_labels": {"8": "3D MIDI", "9": "Mode 9 (undocumented)", "10": "NRPN", "11": "CC", "12": "Mode 12 (undocumented)", "13": "Aftertouch", "14": "Pitch Bend", "15": "Mode 15 (undocumented)"},
+    "velocity_curve": {
+      "0": "Linear",
+      "1": "Compressed (hard players)",
+      "2": "Medium (S-curve)",
+      "3": "Compress / Limit",
+      "4": "Low Velocity 1",
+      "5": "Low Velocity 2",
+      "6": "Top & Bottom Cut",
+      "7": "Full Velocity"
+    },
+    "octave_transpose_mode": {"0": "Pre Zone", "1": "Post Zone"},
+    "midi3d_parameter": {
+      "doc": "3D MIDI parameter number stored in the CC field (MMA RP-049 3D Sound Controllers, RPN MSB 0x3D, LSB = parameter).",
+      "0": "Azimuth Angle",
+      "1": "Elevation Angle",
+      "2": "Gain",
+      "3": "Distance Ratio",
+      "4": "Maximum Distance",
+      "5": "Gain at Maximum Distance",
+      "6": "Reference Distance Ratio",
+      "7": "Pan Spread Angle",
+      "8": "Roll Angle"
+    }
+  },
+
+  "charsets": {
+    "name": {
+      "doc": "Characters the original editor accepts in patch/bank names: printable ASCII except \" * / : < > ? \\ | (names become file names).",
+      "ranges": [[32, 33], [35, 41], [43, 46], [48, 57], [59, 59], [61, 61], [64, 91], [93, 123], [125, 126]],
+      "pad": 32
+    },
+    "label": {
+      "doc": "Controller labels are not validated by the firmware; the libraries restrict writes to printable ASCII so they display on the Xboard.",
+      "ranges": [[32, 126]],
+      "pad": 32,
+      "firmware_validated": false
+    }
+  },
+
+  "images": {
+    "patch": {
+      "size": 352,
+      "doc": "One patch image. 28-byte header, 20 controller records of 13 bytes, 16 program-change records of 4 bytes.",
+      "factory_default_hex": "50726f74657573582050617463685858000700000000044000243c04546f6e6520202020040b15000050726573656e6365050b16000046696c742041746b060b17000046696c7420446379070b18000041747461636b2020080b1900004465636179202020090b1a000053746172742020200a0b1b000052656c65617365200b0b1c000056656c2d566f6c200c0b46000056656c2d464320200d0b47000052657472696720200e0b48000052617465202020200f0b4900005069746368205570000b5b0000506974636820446e010b5d00004658204120202020020b5200004658204220202020030b5300004d6f64576865656c040b01000043746c506564616c050b400000416674546f756368060d000000506974636857686c070e00400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "fields": [
+        {"name": "name", "label": "Patch Name", "offset": 0, "encoding": "ascii", "length": 16, "charset": "name", "param_id": [2], "doc": "16 characters, space padded."},
+        {"name": "basic_channel", "label": "Basic MIDI Channel", "offset": 16, "encoding": "u7", "min": 0, "max": 15, "display_offset": 1, "param_id": [3], "doc": "Channel used by the keyboard and, unless per-control channels are enabled, by all controls."},
+        {"name": "ch16_mode_cc", "label": "16-Channel Control Mode CC Number", "offset": 17, "encoding": "u7", "min": 0, "max": 127, "param_id": [4], "doc": "CC sent by every knob in 16-channel mode (knob n on channel n)."},
+        {"name": "per_control_channels", "label": "MIDI Channel Number per Control", "offset": 18, "encoding": "u7", "min": 0, "max": 1, "format": "bool", "param_id": [5], "doc": "'Advanced mode': each knob/wheel/pedal uses its own channel field."},
+        {"name": "program_send_master", "label": "Send Prog Chg / Bank Select on Patch Load", "offset": 19, "encoding": "u7", "min": 0, "max": 1, "format": "bool", "param_id": [6]},
+        {"name": "send_values_on_recall", "label": "Send Controller Values on Patch Recall", "offset": 20, "encoding": "u7", "min": 0, "max": 1, "format": "bool", "param_id": [7]},
+        {"name": "save_values_in_patch", "label": "Save Controller Values in Patch", "offset": 21, "encoding": "u7", "min": 0, "max": 1, "format": "bool", "param_id": [8]},
+        {"name": "octave", "label": "Octave", "offset": 22, "encoding": "u7", "min": 0, "max": 8, "display_offset": -4, "param_id": [9], "doc": "Stored 0..8, shown -4..+4."},
+        {"name": "semitone", "label": "Semitone", "offset": 23, "encoding": "u7", "min": 0, "max": 127, "display_offset": -64, "param_id": [10], "doc": "Stored 0..127, shown -64..+63. Ignored while zones are enabled."},
+        {"name": "note_latch", "label": "Note Latch Mode", "offset": 24, "encoding": "u7", "min": 0, "max": 1, "format": "bool", "param_id": [11]},
+        {"name": "note_latch_low", "label": "Note Latch Low Note", "offset": 25, "encoding": "u7", "min": 0, "max": 127, "format": "note", "param_id": [12], "constraint": "note_latch_low <= note_latch_high"},
+        {"name": "note_latch_high", "label": "Note Latch High Note", "offset": 26, "encoding": "u7", "min": 0, "max": 127, "format": "note", "param_id": [13]},
+        {"name": "velocity_curve", "label": "Velocity Curve", "offset": 27, "encoding": "u7", "min": 0, "max": 7, "format": "enum", "enum": "velocity_curve", "param_id": [14]}
+      ],
+      "groups": [
+        {
+          "name": "controllers",
+          "label": "Controller",
+          "offset": 28,
+          "stride": 13,
+          "count": 20,
+          "param_id": 15,
+          "items": [
+            {"index": 0, "key": "knob1", "label": "Knob 1", "kind": "knob"},
+            {"index": 1, "key": "knob2", "label": "Knob 2", "kind": "knob"},
+            {"index": 2, "key": "knob3", "label": "Knob 3", "kind": "knob"},
+            {"index": 3, "key": "knob4", "label": "Knob 4", "kind": "knob"},
+            {"index": 4, "key": "knob5", "label": "Knob 5", "kind": "knob"},
+            {"index": 5, "key": "knob6", "label": "Knob 6", "kind": "knob"},
+            {"index": 6, "key": "knob7", "label": "Knob 7", "kind": "knob"},
+            {"index": 7, "key": "knob8", "label": "Knob 8", "kind": "knob"},
+            {"index": 8, "key": "knob9", "label": "Knob 9", "kind": "knob"},
+            {"index": 9, "key": "knob10", "label": "Knob 10", "kind": "knob"},
+            {"index": 10, "key": "knob11", "label": "Knob 11", "kind": "knob"},
+            {"index": 11, "key": "knob12", "label": "Knob 12", "kind": "knob"},
+            {"index": 12, "key": "knob13", "label": "Knob 13", "kind": "knob"},
+            {"index": 13, "key": "knob14", "label": "Knob 14", "kind": "knob"},
+            {"index": 14, "key": "knob15", "label": "Knob 15", "kind": "knob"},
+            {"index": 15, "key": "knob16", "label": "Knob 16", "kind": "knob"},
+            {"index": 16, "key": "mod_wheel", "label": "Mod Wheel", "kind": "mod_wheel"},
+            {"index": 17, "key": "foot_pedal", "label": "Foot Pedal / Switch", "kind": "pedal"},
+            {"index": 18, "key": "aftertouch", "label": "Aftertouch", "kind": "aftertouch", "hidden": true},
+            {"index": 19, "key": "pitch_wheel", "label": "Pitch Wheel", "kind": "pitch_wheel"}
+          ],
+          "kinds": {
+            "knob": {"modes": [11, 10, 8]},
+            "pedal": {"modes": [11, 10, 8]},
+            "mod_wheel": {"modes": [11]},
+            "pitch_wheel": {"modes": [14, 11]},
+            "aftertouch": {"modes": [13]}
+          },
+          "fields": [
+            {"name": "label", "label": "Name", "offset": 0, "encoding": "ascii", "length": 8, "charset": "label", "param_sub": 0, "doc": "8-character label shown on the Xboard display."},
+            {"name": "channel", "label": "MIDI Channel", "offset": 8, "encoding": "u7", "min": 0, "max": 15, "display_offset": 1, "param_sub": 1, "doc": "Used only when per_control_channels is on."},
+            {"name": "mode", "label": "Type", "offset": 9, "encoding": "u7", "min": 8, "max": 15, "format": "enum", "enum": "controller_mode_labels", "param_sub": 2},
+            {"name": "cc", "label": "CC / 3D / NRPN MSB", "offset": 10, "encoding": "u7", "min": 0, "max": 127, "param_sub": 3, "doc": "CC mode: controller number. 3D MIDI mode: 3D parameter 0..8. NRPN mode: NRPN parameter MSB ('M')."},
+            {"name": "value", "label": "Value / NRPN LSB", "offset": 11, "encoding": "u7", "min": 0, "max": 127, "param_sub": 4, "overlaps": "value14", "doc": "CC mode: initial value. NRPN mode: NRPN parameter LSB ('L'). Same byte as the MSB of value14."},
+            {"name": "value14", "label": "Value (14-bit)", "offset": 11, "encoding": "u14", "min": 0, "max": 16383, "param_sub": 5, "overlaps": "value", "doc": "3D MIDI / pitch-bend initial value, (byte[11] << 7) | byte[12]."}
+          ]
+        },
+        {
+          "name": "programs",
+          "label": "Program Change / Bank Select",
+          "offset": 288,
+          "stride": 4,
+          "count": 16,
+          "param_id": 16,
+          "item_label": "Channel {n}",
+          "doc": "One record per MIDI channel 1..16. Sent on patch load when program_send_master is on.",
+          "fields": [
+            {"name": "enable", "label": "Send", "offset": 0, "encoding": "u7", "min": 0, "max": 1, "format": "bool", "param_sub": 6},
+            {"name": "program", "label": "Program Change", "offset": 1, "encoding": "u7", "min": 0, "max": 127, "param_sub": 7},
+            {"name": "bank_lsb", "label": "Bank LSB (CC 32)", "offset": 2, "encoding": "u7", "min": 0, "max": 127, "param_sub": 8},
+            {"name": "bank_msb", "label": "Bank MSB (CC 0)", "offset": 3, "encoding": "u7", "min": 0, "max": 127, "param_sub": 9}
+          ]
+        }
+      ]
+    },
+
+    "zones": {
+      "size": 64,
+      "doc": "Keyboard zones of one patch (zones image). 8-byte header, 4 zone records of 14 bytes.",
+      "factory_default_hex": "000000000000000000007f0001017f3e00000000000001007f0001017f3e00000000000002007f0001017f3e00000000000003007f0001017f3e000000000000",
+      "fields": [
+        {"name": "zones_enable", "label": "Zones Enable", "offset": 0, "encoding": "bit", "bit": 0, "format": "bool", "param_id": [17]},
+        {"name": "octave_transpose_mode", "label": "Octave Transpose Mode", "offset": 0, "encoding": "bit", "bit": 1, "format": "enum", "enum": "octave_transpose_mode", "param_id": [18]}
+      ],
+      "reserved": [[1, 7]],
+      "groups": [
+        {
+          "name": "zones",
+          "label": "Zone",
+          "offset": 8,
+          "stride": 14,
+          "count": 4,
+          "param_id": 19,
+          "item_label": "Zone {n}",
+          "reserved": [[8, 13]],
+          "fields": [
+            {"name": "channel", "label": "Zone Channel", "offset": 0, "encoding": "u7", "min": 0, "max": 15, "display_offset": 1, "param_sub": 10},
+            {"name": "low_note", "label": "Low Note", "offset": 1, "encoding": "u7", "min": 0, "max": 127, "format": "note", "param_sub": 11, "constraint": "low_note <= high_note"},
+            {"name": "high_note", "label": "High Note", "offset": 2, "encoding": "u7", "min": 0, "max": 127, "format": "note", "param_sub": 12},
+            {"name": "transpose", "label": "Semitone Transpose", "offset": 3, "encoding": "u8split", "min": 0, "max": 255, "display_offset": -128, "param_sub": 13, "doc": "8-bit value split into byte[3] = bits 0-6 and byte[4] = bit 7. 128 = no transpose."},
+            {"name": "low_velocity", "label": "Low Velocity", "offset": 5, "encoding": "u7", "min": 1, "max": 127, "param_sub": 14, "constraint": "low_velocity <= high_velocity"},
+            {"name": "high_velocity", "label": "High Velocity", "offset": 6, "encoding": "u7", "min": 1, "max": 127, "param_sub": 15},
+            {"name": "enable", "label": "Zone Enable", "offset": 7, "encoding": "bit", "bit": 0, "format": "bool", "param_sub": 16},
+            {"name": "send_pitch_wheel", "label": "Send Pitch Wheel on Zone Channel", "offset": 7, "encoding": "bit", "bit": 1, "format": "bool", "param_sub": 17},
+            {"name": "send_mod_wheel", "label": "Send Mod Wheel on Zone Channel", "offset": 7, "encoding": "bit", "bit": 2, "format": "bool", "param_sub": 18},
+            {"name": "send_aftertouch", "label": "Send Aftertouch on Zone Channel", "offset": 7, "encoding": "bit", "bit": 3, "format": "bool", "param_sub": 19},
+            {"name": "send_sustain", "label": "Send Sustain on Zone Channel", "offset": 7, "encoding": "bit", "bit": 4, "format": "bool", "param_sub": 20},
+            {"name": "note_latch", "label": "Note Latch Mode Enable", "offset": 7, "encoding": "bit", "bit": 5, "format": "bool", "param_sub": 21},
+            {"name": "post_zone_octave_transpose", "label": "Post Zone Octave Transpose", "offset": 7, "encoding": "bit", "bit": 6, "format": "bool", "param_sub": 22}
+          ]
+        }
+      ]
+    },
+
+    "bank": {
+      "size": 17,
+      "doc": "Bank settings (bank image).",
+      "factory_default_hex": "50726f74657573582042616e6b20303101",
+      "fields": [
+        {"name": "name", "label": "Bank Name", "offset": 0, "encoding": "ascii", "length": 16, "charset": "name", "param_id": [0]},
+        {"name": "current_patch", "label": "Current Patch", "offset": 16, "encoding": "u7", "min": 1, "max": 16, "param_id": [1], "doc": "Patch location (1..16) currently loaded into the edit buffer."}
+      ],
+      "groups": []
+    }
+  },
+
+  "realtime": {
+    "doc": "What a controller record makes the hardware transmit. Derived from the editor UI semantics, the owner's manual and the MIDI 1.0 / RP-049 specifications. The exact byte order the firmware uses for NRPN/RPN streams has not been captured from hardware.",
+    "channel_rule": "channel = controller.channel if patch.per_control_channels else patch.basic_channel; in 16-channel mode knob n uses channel n-1 and CC patch.ch16_mode_cc",
+    "modes": {
+      "cc": {"messages": [["control_change", "cc", "value7"]], "value_range": [0, 127]},
+      "nrpn": {"messages": [["control_change", 99, "cc"], ["control_change", 98, "value"], ["control_change", 6, "data_msb"], ["control_change", 38, "data_lsb"]], "value_range": [0, 16383], "doc": "cc byte = NRPN MSB ('M'), value byte = NRPN LSB ('L'). No initial value is stored."},
+      "3d_midi": {"messages": [["control_change", 101, 61], ["control_change", 100, "cc"], ["control_change", 6, "data_msb"], ["control_change", 38, "data_lsb"]], "value_range": [0, 16383], "doc": "cc byte = 3D parameter (0..8). Initial value is value14."},
+      "pitch_bend": {"messages": [["pitch_bend", "value14"]], "value_range": [0, 16383]},
+      "channel_pressure": {"messages": [["channel_pressure", "value7"]], "value_range": [0, 127]}
+    }
+  },
+
+  "flows": {
+    "doc": "How the original editor sequenced messages. Every transfer waits for ACK; every request waits for its matching transfer (same command and location). Timeout 1000 ms.",
+    "connect": ["identity_request", "bank_settings_request", "patch_request(1..16)", "zones_request(1..16)", "patch_request(0)", "zones_request(0)"],
+    "refresh": ["bank_settings_request", "patch_request(1..16) + zones_request(1..16)", "patch_request(0)", "zones_request(0)"],
+    "edit_active_patch": ["patch_transfer(0)"],
+    "edit_active_zones": ["zones_transfer(0)"],
+    "store": ["patch_transfer(n)", "zones_transfer(n)"],
+    "select_patch": ["patch_transfer(0, image of n)", "zones_transfer(0, zones of n)", "bank_settings_transfer(current_patch = n)"],
+    "rename_bank": ["bank_settings_transfer"],
+    "sync_all": ["patch_transfer(0)", "zones_transfer(0)", "bank_settings_transfer"]
+  },
+
+  "files": {
+    "doc": "Both file types are raw SysEx streams of the transfer messages above, written with device_id 0x7F and location 0. Slot order is implied by message order.",
+    "patch": {"extension": "xbp", "label": "Xboard Patch", "sequence": ["patch_transfer", "zones_transfer?"]},
+    "bank": {"extension": "xbb", "label": "Xboard Bank", "sequence": ["bank_settings_transfer", "patch_transfer x16", "zones_transfer x16"]},
+    "device_id": 127,
+    "location": 0
+  }
+}

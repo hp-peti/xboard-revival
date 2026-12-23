@@ -1,0 +1,56 @@
+:root { --bg: #2b2d30; --panel: #323539; --lcd: #0d1a3a; --lcdfg: #9fd0ff; --accent: #f0b44c; --line: #4a4d52; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: #e4e4e4; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; height: 100vh; }
+header { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 3px 0; }
+.spacer { flex: 1; }
+.brand { font-weight: 300; letter-spacing: .5px; margin-right: 10px; color: #ddd; }
+.brand b { color: var(--accent); }
+button { background: #44484e; color: #e4e4e4; border: 1px solid #5c6168; border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; }
+button:hover { background: #50555c; }
+button.store { background: #9b2b1e; border-color: #c4473a; font-weight: bold; }
+input, select { background: var(--lcd); color: var(--lcdfg); border: 1px solid #1f3a78; border-radius: 3px; padding: 2px 4px; font: inherit; }
+input:disabled, select:disabled { background: #22252a; color: #666; border-color: #3a3d42; }
+input[type=number] { width: 64px; }
+input[type=checkbox] { accent-color: #2f5fbf; }
+.lcd { background: var(--lcd); color: var(--lcdfg); font: 16px monospace; padding: 1px 10px; border-radius: 3px; }
+.led { color: #555; }
+.led.on { color: #ff5533; }
+main { flex: 1; display: flex; min-height: 0; }
+aside { width: 230px; padding: 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; background: var(--panel); }
+aside h3 { margin: 0 0 6px; color: var(--accent); }
+aside input:not([type=checkbox]) { width: 100%; }
+#patches { list-style: none; margin: 8px 0; padding: 0; background: var(--lcd); flex: 1; overflow: auto; border-radius: 3px; font-family: monospace; }
+#patches li { padding: 2px 6px; cursor: pointer; color: var(--lcdfg); white-space: pre; }
+#patches li.sel { background: #2f5fbf; color: white; }
+#patches li:hover:not(.sel) { background: #1a2d5c; }
+section { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+nav { display: flex; gap: 2px; padding: 6px 8px 0; }
+nav button { border-radius: 4px 4px 0 0; border-bottom: none; background: #3a3d42; }
+nav button.active { background: #4d5157; color: var(--accent); }
+.tab { display: none; padding: 8px; overflow: auto; flex: 1; border-top: 1px solid var(--line); }
+.tab.active { display: block; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); margin: 0 0 10px; }
+legend { color: var(--accent); font-weight: bold; padding: 0 4px; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 8px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 3px 4px; align-items: center; }
+.card h4 { grid-column: 1 / -1; margin: 0; color: var(--accent); font-size: 12px; }
+.card .name { grid-column: 1 / -1; }
+.card .name input { width: 100%; }
+.card small { color: #aaa; font-size: 10px; }
+.card input[type=number] { width: 70px; }
+.card select { max-width: 120px; }
+.form { display: grid; grid-template-columns: repeat(2, max-content max-content); gap: 6px 14px; align-items: center; }
+.curves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.curves canvas { width: 100%; cursor: pointer; border-radius: 4px; }
+.pgm { display: grid; grid-template-columns: repeat(2, max-content max-content max-content max-content max-content 24px); gap: 4px 8px; align-items: center; }
+#zones-table { display: grid; grid-template-columns: max-content repeat(4, 110px); gap: 3px 10px; align-items: center; }
+#zones-table .zh { font-weight: bold; text-align: center; }
+#zonemap { width: 100%; }
+#monitor { background: var(--lcd); color: var(--lcdfg); height: 55vh; overflow: auto; padding: 6px; margin: 6px 0; border-radius: 4px; }
+#sim-slider { flex: 1; }
+.check { display: inline-flex; align-items: center; gap: 4px; }
+footer { display: flex; justify-content: space-between; padding: 4px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+.help { max-width: 820px; }
+.help code { background: var(--lcd); padding: 0 4px; border-radius: 3px; }
+@media (max-width: 1100px) { .cards { grid-template-columns: repeat(2, minmax(200px, 1fr)); } aside { width: 190px; } }

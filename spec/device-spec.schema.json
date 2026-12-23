@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/xboard-revival/spec/device-spec.schema.json",
+  "title": "MIDI SysEx device specification",
+  "description": "Schema of spec/xboard.spec.json - see docs/SPEC_FORMAT.md",
+  "type": "object",
+  "required": ["spec_version", "device", "sysex", "enums", "charsets", "images"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "spec_version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "doc": {"type": "string"},
+    "device": {
+      "type": "object",
+      "required": ["id", "name", "models", "identity"],
+      "properties": {
+        "id": {"type": "string"}, "name": {"type": "string"}, "vendor": {"type": "string"}, "codename": {"type": "string"},
+        "port_name_hints": {"type": "array", "items": {"type": "string"}},
+        "models": {"type": "array", "items": {"type": "object", "required": ["id", "name", "member_code"],
+          "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "member_code": {"$ref": "#/$defs/u7"},
+                         "keys": {"type": "integer"}, "lowest_note": {"$ref": "#/$defs/u7"}}}},
+        "identity": {"type": "object", "required": ["request", "reply_layout", "min_length"],
+          "properties": {"doc": {"type": "string"}, "request": {"$ref": "#/$defs/bytes"}, "min_length": {"type": "integer"},
+            "reply_layout": {"type": "array", "items": {"type": "object", "required": ["name", "offset"],
+              "properties": {"name": {"type": "string"}, "offset": {"type": "integer"}, "value": {"$ref": "#/$defs/byte"},
+                             "length": {"type": "integer"}, "doc": {"type": "string"}}}}}}
+      }
+    },
+    "sysex": {
+      "type": "object",
+      "required": ["manufacturer_id", "product_id", "header", "messages", "locations"],
+      "properties": {
+        "doc": {"type": "string"},
+        "manufacturer_id": {"$ref": "#/$defs/u7"}, "product_id": {"$ref": "#/$defs/u7"},
+        "accepted_product_ids": {"type": "array", "items": {"$ref": "#/$defs/u7"}},
+        "broadcast_device_id": {"$ref": "#/$defs/u7"},
+        "reply_timeout_ms": {"type": "integer"}, "default_retries": {"type": "integer"},
+        "header": {"type": "array", "items": {"type": "object", "required": ["name", "offset"]}},
+        "evaluation_status": {"type": "object"}, "nak_reasons": {"type": "object"},
+        "locations": {"type": "object", "required": ["active", "first_stored", "last_stored"]},
+        "messages": {"type": "array", "items": {"$ref": "#/$defs/message"}}
+      }
+    },
+    "enums": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": {"type": "string"},
+      "propertyNames": {"pattern": "^(doc|-?\\d+)$"}}},
+    "charsets": {"type": "object", "additionalProperties": {"type": "object", "required": ["ranges", "pad"],
+      "properties": {"doc": {"type": "string"}, "pad": {"$ref": "#/$defs/u7"}, "firmware_validated": {"type": "boolean"},
+                     "ranges": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/byte"}, "minItems": 2, "maxItems": 2}}}}},
+    "images": {"type": "object", "additionalProperties": {"$ref": "#/$defs/image"}},
+    "realtime": {"type": "object"},
+    "flows": {"type": "object"},
+    "files": {"type": "object"}
+  },
+  "$defs": {
+    "byte": {"type": "integer", "minimum": 0, "maximum": 255},
+    "u7": {"type": "integer", "minimum": 0, "maximum": 127},
+    "bytes": {"type": "array", "items": {"$ref": "#/$defs/byte"}},
+    "message": {
+      "type": "object", "required": ["name", "command", "length", "fields"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "command": {"$ref": "#/$defs/u7"},
+        "direction": {"enum": ["to_device", "from_device", "both"]}, "length": {"type": "integer", "minimum": 8},
+        "reply": {"type": "string"}, "doc": {"type": "string"},
+        "fields": {"type": "array", "items": {"type": "object", "required": ["name", "offset"],
+          "properties": {"name": {"enum": ["location", "reason", "image"]}, "offset": {"type": "integer"},
+                         "min": {"type": "integer"}, "max": {"type": "integer"}, "image": {"type": "string"}, "enum": {"type": "string"}}}}
+      }
+    },
+    "field": {
+      "type": "object", "required": ["name", "offset", "encoding"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}, "label": {"type": "string"}, "doc": {"type": "string"},
+        "offset": {"type": "integer", "minimum": 0},
+        "encoding": {"enum": ["u7", "bit", "u14", "u8split", "ascii"]},
+        "bit": {"type": "integer", "minimum": 0, "maximum": 7}, "length": {"type": "integer", "minimum": 1},
+        "charset": {"type": "string"}, "min": {"type": "integer"}, "max": {"type": "integer"},
+        "format": {"enum": ["number", "bool", "enum", "note", "text"]}, "enum": {"type": "string"},
+        "display_offset": {"type": "integer"}, "overlaps": {"type": "string"}, "constraint": {"type": "string"},
+        "param_id": {"type": "array", "items": {"type": "integer"}}, "param_sub": {"type": "integer"}
+      },
+      "allOf": [
+        {"if": {"properties": {"encoding": {"const": "ascii"}}}, "then": {"required": ["length", "charset"]}},
+        {"if": {"properties": {"encoding": {"const": "bit"}}}, "then": {"required": ["bit"]}},
+        {"if": {"properties": {"encoding": {"enum": ["u7", "u14", "u8split"]}}}, "then": {"required": ["min", "max"]}}
+      ]
+    },
+    "image": {
+      "type": "object", "required": ["size", "factory_default_hex", "fields"],
+      "properties": {
+        "size": {"type": "integer", "minimum": 1}, "doc": {"type": "string"},
+        "factory_default_hex": {"type": "string", "pattern": "^([0-9a-f]{2})+$"},
+        "reserved": {"type": "array"},
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+        "groups": {"type": "array", "items": {"type": "object", "required": ["name", "offset", "stride", "count", "fields"],
+          "properties": {"name": {"type": "string"}, "label": {"type": "string"}, "offset": {"type": "integer"},
+                         "stride": {"type": "integer"}, "count": {"type": "integer"}, "param_id": {"type": "integer"},
+                         "item_label": {"type": "string"}, "doc": {"type": "string"}, "reserved": {"type": "array"},
+                         "items": {"type": "array"}, "kinds": {"type": "object"},
+                         "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}}}}}
+      }
+    }
+  }
+}

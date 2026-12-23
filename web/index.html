@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xboard Revival — E-MU Xboard Control for the web</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%232b2d30%22/%3E%3Cpath d=%22M3 4h10M3 8h10M3 12h10%22 stroke=%22%23f0b44c%22 stroke-width=%222%22/%3E%3C/svg%3E">
+</head>
+<body>
+<header>
+  <div class="row">
+    <span class="brand">E·MU <b>Xboard</b> Control</span>
+    <label>Device <select id="device"></select></label>
+    <button id="scan" title="Ask the browser for MIDI access and list ports">Scan MIDI</button>
+    <button id="connect">Connect</button>
+    <button id="refresh">Refresh from Xboard</button>
+    <span class="spacer"></span>
+    <button id="open">Open…</button>
+    <button id="save-patch">Save patch</button>
+    <button id="save-bank">Save bank</button>
+    <button id="export-json">Export JSON</button>
+    <input type="file" id="file" accept=".xbp,.xbb,.json" hidden>
+  </div>
+  <div class="row">
+    <span>Editing patch</span><span id="lcd" class="lcd">--</span>
+    <span id="led" class="led">● Modified</span>
+    <button id="store" class="store">STORE</button>
+    <button id="revert">Revert</button>
+    <label>Patch name <span id="patch-name"></span></label>
+    <span class="spacer"></span>
+    <button id="restore-pw" title="Make the pitch wheel a centred pitch-bend controller again">Restore Pitch Wheel</button>
+  </div>
+</header>
+<main>
+  <aside>
+    <h3>Bank</h3>
+    <div id="bank-name"></div>
+    <ol id="patches"></ol>
+    <div class="row"><button id="up">Move Up</button><button id="down">Move Down</button></div>
+    <label class="check"><input type="checkbox" id="autostore"> Auto-store on patch change</label>
+  </aside>
+  <section>
+    <nav id="tabs">
+      <button data-tab="controls" class="active">Controls</button>
+      <button data-tab="keyboard">Keyboard &amp; Velocity</button>
+      <button data-tab="program">Program Change</button>
+      <button data-tab="zones">Zones</button>
+      <button data-tab="monitor">MIDI Monitor</button>
+      <button data-tab="help">Help</button>
+    </nav>
+    <div id="tab-controls" class="tab active"><div id="cards" class="cards"></div></div>
+    <div id="tab-keyboard" class="tab"><fieldset><legend>Keyboard Settings</legend><div id="kbd-form" class="form"></div></fieldset>
+      <fieldset><legend>Velocity Curve</legend><div id="curves" class="curves"></div></fieldset></div>
+    <div id="tab-program" class="tab"><fieldset><legend>Program Change / Bank Select</legend><div id="pgm-master" class="form"></div></fieldset>
+      <fieldset><legend>Per MIDI channel (sent on patch load)</legend><div id="pgm-table" class="pgm"></div></fieldset></div>
+    <div id="tab-zones" class="tab"><fieldset><legend>Zones</legend><div id="zones-global" class="form"></div></fieldset>
+      <fieldset><legend>Zone settings</legend><div id="zones-table"></div></fieldset><canvas id="zonemap" height="160"></canvas></div>
+    <div id="tab-monitor" class="tab">
+      <div class="row"><label class="check"><input type="checkbox" id="show-sysex"> Show SysEx traffic</label><span class="spacer"></span><button id="clear">Clear</button></div>
+      <pre id="monitor"></pre>
+      <fieldset id="simpanel" disabled><legend>Simulated front panel (only with a simulated Xboard)</legend>
+        <div class="row"><select id="sim-ctrl"></select><input type="range" id="sim-slider" min="0" max="127" value="0"><button id="sim-note">Play C4</button></div></fieldset>
+    </div>
+    <div id="tab-help" class="tab help">
+      <h3>Getting started</h3>
+      <ol>
+        <li>Plug in the Xboard (USB). Use <b>Chrome, Edge or Opera</b> (Firefox works after granting the MIDI site permission; Safari has no Web MIDI).</li>
+        <li>Open this page via <code>http://localhost</code> (run <code>python3 web/serve.py</code>) or HTTPS — browsers only allow MIDI SysEx on secure origins.</li>
+        <li>Click <b>Scan MIDI</b>, allow SysEx access, pick the Xboard and click <b>Connect</b>. The whole bank is read (35 messages).</li>
+        <li>Every edit is sent to the Xboard's edit buffer immediately. <b>STORE</b> writes it into the current patch slot; <b>Revert</b> discards edits.</li>
+      </ol>
+      <p>No hardware? Choose <i>Simulated Xboard</i> in the device list. Files: <code>.xbp</code>/<code>.xbb</code> are the original E-MU formats; JSON is the common representation shared with the Python tools.</p>
+      <p id="about"></p>
+    </div>
+  </section>
+</main>
+<footer><span id="status">Not connected</span><progress id="progress" hidden></progress></footer>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

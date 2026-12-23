@@ -1,0 +1,14 @@
+{
+  "name": "xboard-protocol",
+  "version": "1.0.0",
+  "description": "E-MU Xboard 25/49/61 SysEx protocol (generated) + Web MIDI client, simulator and editor model",
+  "type": "module",
+  "main": "xboard-protocol.mjs",
+  "exports": {
+    ".": "./xboard-protocol.mjs",
+    "./client": "./xboard-client.mjs"
+  },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
